@@ -15,13 +15,22 @@
 
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
+#include <BRepAlgoAPI_Cut.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Sewing.hxx>
+#include <BRepCheck_Analyzer.hxx>
+#include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRepPrimAPI_MakePrism.hxx>
+#include <Geom_Circle.hxx>
 #include <Geom_CylindricalSurface.hxx>
+#include <Geom_TrimmedCurve.hxx>
 #include <Geom2d_Line.hxx>
+#include <GProp_GProps.hxx>
+#include <gp_Ax2.hxx>
 #include <gp_Dir2d.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
@@ -588,4 +597,50 @@ TEST(ShapeUpgrade_UnifySameDomainTest, MissingSourcePCurveDuringTransformation)
   const TopoDS_Shape& aResult = aUnifier.Shape();
   ASSERT_FALSE(aResult.IsNull());
   EXPECT_EQ(countFaces(aResult), 2);
+}
+
+// Test that joining B-spline edges split at the seam of a periodic face keeps them in the period of
+// the face's other wires. The face is extruded from an arc trimmed across 0, so its U range,
+// [210, 510] degrees, contains the seam; a hole drilled there leaves its rim as two B-spline edges
+// split at U = 2*PI, which ConcatBSplines joins.
+TEST(ShapeUpgrade_UnifySameDomainTest, ConcatBSplinesKeepsSeamCrossingRimInFacePeriod)
+{
+  const double                   anAngle = 150.0 * M_PI / 180.0;
+  occ::handle<Geom_Circle>       aCircle = new Geom_Circle(gp_Ax2(gp::Origin(), gp::DZ()), 2.0);
+  occ::handle<Geom_TrimmedCurve> anArc   = new Geom_TrimmedCurve(aCircle, -anAngle, anAngle);
+  const gp_Pnt                   aStart  = anArc->StartPoint();
+  const gp_Pnt                   anEnd   = anArc->EndPoint();
+  const gp_Pnt                   aCorner1(-5.0, anEnd.Y(), 0.0);
+  const gp_Pnt                   aCorner2(-5.0, aStart.Y(), 0.0);
+
+  BRepBuilderAPI_MakeWire aWireMaker;
+  aWireMaker.Add(BRepBuilderAPI_MakeEdge(anArc).Edge());
+  aWireMaker.Add(BRepBuilderAPI_MakeEdge(anEnd, aCorner1).Edge());
+  aWireMaker.Add(BRepBuilderAPI_MakeEdge(aCorner1, aCorner2).Edge());
+  aWireMaker.Add(BRepBuilderAPI_MakeEdge(aCorner2, aStart).Edge());
+  ASSERT_TRUE(aWireMaker.IsDone());
+  BRepBuilderAPI_MakeFace aFaceMaker(aWireMaker.Wire(), true);
+  ASSERT_TRUE(aFaceMaker.IsDone());
+  const TopoDS_Shape aWall =
+    BRepPrimAPI_MakePrism(aFaceMaker.Face(), gp_Vec(0.0, 0.0, 3.0)).Shape();
+
+  // A hole along X, through the wall where U = 2*PI.
+  const TopoDS_Shape aDrill =
+    BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(-10.0, 0.0, 1.5), gp::DX(), -gp::DZ()), 0.375, 20.0)
+      .Shape();
+
+  BRepAlgoAPI_Cut aCut(aWall, aDrill);
+  ASSERT_TRUE(aCut.IsDone());
+  ASSERT_TRUE(BRepCheck_Analyzer(aCut.Shape()).IsValid());
+
+  ShapeUpgrade_UnifySameDomain aUnifier(aCut.Shape(), true, true, true);
+  aUnifier.Build();
+  const TopoDS_Shape& aResult = aUnifier.Shape();
+  ASSERT_FALSE(aResult.IsNull());
+  EXPECT_TRUE(BRepCheck_Analyzer(aResult).IsValid());
+
+  GProp_GProps aCutProps, aResultProps;
+  BRepGProp::VolumeProperties(aCut.Shape(), aCutProps);
+  BRepGProp::VolumeProperties(aResult, aResultProps);
+  EXPECT_NEAR(aResultProps.Mass(), aCutProps.Mass(), 1.0e-6 * aCutProps.Mass());
 }

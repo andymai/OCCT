@@ -1680,6 +1680,34 @@ static void UpdateMapOfShapes(
 }
 
 //=======================================================================
+// function : KeepPeriod
+// purpose  : Translates theNew by whole periods of theSurf, so that its point
+//           at theNewParam meets thePoint
+//=======================================================================
+static void KeepPeriod(const gp_Pnt2d&                  thePoint,
+                       const occ::handle<Geom2d_Curve>& theNew,
+                       const double                     theNewParam,
+                       const occ::handle<Geom_Surface>& theSurf)
+{
+  const gp_Pnt2d aNow = theNew->Value(theNewParam);
+  gp_Vec2d       aShift(0., 0.);
+  if (theSurf->IsUPeriodic())
+  {
+    const double aPeriod = theSurf->UPeriod();
+    aShift.SetX(aPeriod * std::round((thePoint.X() - aNow.X()) / aPeriod));
+  }
+  if (theSurf->IsVPeriodic())
+  {
+    const double aPeriod = theSurf->VPeriod();
+    aShift.SetY(aPeriod * std::round((thePoint.Y() - aNow.Y()) / aPeriod));
+  }
+  if (aShift.SquareMagnitude() > 0.)
+  {
+    theNew->Translate(aShift);
+  }
+}
+
+//=======================================================================
 // function : GlueEdgesWith3DCurves
 // purpose  : Glues 3d curves of the sequence of edges
 //=======================================================================
@@ -2094,6 +2122,22 @@ void ShapeUpgrade_UnifySameDomain::UnionPCurves(const NCollection_Sequence<TopoD
       occ::handle<Geom2d_Curve> aNewPCurve;
       if (aToolProj.Perform(aCurve, aFirst3d, aLast3d, aNewPCurve))
       {
+        // The projection lands in a period of its own: move it to the period of the chain's
+        // pcurves, where the chain starts (the joined pcurve can start elsewhere on a closed
+        // chain).
+        TopoDS_Edge aFirstEdge = TopoDS::Edge(theChain.First());
+        const bool  isReversed = (aFirstEdge.Orientation() == TopAbs_REVERSED);
+        if (anIsSeam && ii == 2)
+        {
+          aFirstEdge.Reverse();
+        }
+        double                          aF, aL;
+        const occ::handle<Geom2d_Curve> aFirstPCurve =
+          BRep_Tool::CurveOnSurface(aFirstEdge, aFace, aF, aL);
+        const gp_Pnt2d aChainStart = !aFirstPCurve.IsNull()
+                                       ? aFirstPCurve->Value(isReversed ? aL : aF)
+                                       : ResPCurves(ii)->Value(ResFirsts(ii));
+        KeepPeriod(aChainStart, aNewPCurve, aFirst3d, aSurf);
         ResPCurves(ii) = aNewPCurve;
       }
       else
@@ -2118,8 +2162,10 @@ void ShapeUpgrade_UnifySameDomain::UnionPCurves(const NCollection_Sequence<TopoD
   {
     for (int ii = 1; ii <= ResPCurves.Length(); ii++)
     {
-      if (std::abs(aFirst3d - ResFirsts(ii)) > aMaxTol
-          || std::abs(aLast3d - ResLasts(ii)) > aMaxTol)
+      // parameters, not distances: a pcurve that starts or ends even slightly off the
+      // 3d range does not cover the edge, and ShapeFix then projects a new one
+      if (std::abs(aFirst3d - ResFirsts(ii)) > Precision::PConfusion()
+          || std::abs(aLast3d - ResLasts(ii)) > Precision::PConfusion())
       {
         Geom2dAdaptor_Curve aGAcurve(ResPCurves(ii));
         GeomAbs_CurveType   aType = aGAcurve.GetType();
@@ -2513,6 +2559,13 @@ bool ShapeUpgrade_UnifySameDomain::MergeSubSeq(
     if (NeedUnion)
     {
       OutEdge = GlueEdgesWith3DCurves(theChain, VF, VL);
+      // The glued edge has a 3d curve only. Carry the chain's pcurves over, as the unions of lines
+      // and circles do: a pcurve projected later lands in a period of its own, which on a periodic
+      // face need not be the period of the face's other edges.
+      if (myEFmap.Contains(theChain.First()))
+      {
+        UnionPCurves(theChain, OutEdge);
+      }
       return true;
     }
   }
@@ -3160,6 +3213,9 @@ static void SetFixWireModes(ShapeFix_Face& theSff)
   aFixWire->ModifyRemoveLoopMode()                = 0;
   aFixWire->FixGapsByRangesMode()                 = false;
   aFixWire->FixSmallMode()                        = 0;
+  // The merge gives its edges pcurves in their face's period. FixShifted would re-centre each wire
+  // on its own, and so can move an inner wire a period away from the outer one.
+  aFixWire->FixShiftedMode() = 0;
 }
 
 //=======================================================================
