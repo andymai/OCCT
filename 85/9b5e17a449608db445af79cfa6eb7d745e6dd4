@@ -1,0 +1,21 @@
+src/ModelingAlgorithms/TKShHealing/GTests/ShapeUpgrade_UnifySameDomain_Test.cxx
+  s_dc8e4749a891c6::t_c4f9c466f1192b 18,23-24,26-28,30,32-33,601-646
+src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
+  s_dc8e4749a891c6::t_4958bf209b1e16 1682-1709,2125-2140,2165-2168,2562-2568,3216-3218
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "859b5e17a449608db445af79cfa6eb7d745e6dd4",
+  "prompts": {},
+  "sessions": {
+    "s_dc8e4749a891c6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6c40bbaa-67e6-4bac-8361-9ff44cff97f7",
+        "model": "claude-fable-5-2"
+      },
+      "human_author": "Andy Aragon <hi@andymai.com>"
+    }
+  }
+}
