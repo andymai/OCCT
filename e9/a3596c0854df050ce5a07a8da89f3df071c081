@@ -1,0 +1,21 @@
+src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+  s_9eeca384283974::t_47ceccc05d3d92 2443-2448,2498
+src/ModelingAlgorithms/TKOffset/GTests/BRepOffset_MakeOffset_Test.cxx
+  s_9eeca384283974::t_f4175dff95cef7 28,30-41,1113-1183
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e9a3596c0854df050ce5a07a8da89f3df071c081",
+  "prompts": {},
+  "sessions": {
+    "s_9eeca384283974": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f19c7beb-b9f8-4fac-8d4e-9cc8e3444b85",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Andy Aragon <hi@andymai.com>"
+    }
+  }
+}
