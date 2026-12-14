@@ -1441,7 +1441,8 @@ void Geom2dConvert::ConcatC1(
         else
         {
           Geom2dConvert_CompCurveToBSplineCurve C(ArrayOfConcatenated->Value(i));
-          fusion = C.Add(Curve1, ArrayOfToler(j - 1)); // fusion de deux courbes adjacentes
+          // A closed chain's last curve meets both ends of the others: it still goes after them.
+          fusion = C.Add(Curve1, ArrayOfToler(j - 1), true);
           if (!fusion)
           {
             throw Standard_ConstructionError("Geom2dConvert Concatenation Error");

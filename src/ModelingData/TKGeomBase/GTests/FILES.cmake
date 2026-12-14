@@ -41,6 +41,7 @@ set(OCCT_TKGeomBase_GTests_FILES
   GeomConvert_CompCurveToBSplineCurve_Test.cxx
   Geom2dConvert_CompCurveToBSplineCurve_Test.cxx
   GeomConvert_Test.cxx
+  Geom2dConvert_Test.cxx
   GeomTools_RealRead_Test.cxx
   GeomTools_Test.cxx
   GeomLib_CheckCurveOnSurface_Test.cxx

@@ -20,11 +20,13 @@
 #include <BRepBuilderAPI_MakeFace.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Sewing.hxx>
+#include <BRepBuilderAPI_Transform.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
+#include <BRepPrimAPI_MakeSphere.hxx>
 #include <Geom_Circle.hxx>
 #include <Geom_CylindricalSurface.hxx>
 #include <Geom_TrimmedCurve.hxx>
@@ -35,6 +37,8 @@
 #include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
+#include <gp_Trsf.hxx>
+#include <gp_Vec.hxx>
 #include <gp_Vec2d.hxx>
 #include <Precision.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
@@ -638,6 +642,40 @@ TEST(ShapeUpgrade_UnifySameDomainTest, ConcatBSplinesKeepsSeamCrossingRimInFaceP
   const TopoDS_Shape& aResult = aUnifier.Shape();
   ASSERT_FALSE(aResult.IsNull());
   EXPECT_TRUE(BRepCheck_Analyzer(aResult).IsValid());
+
+  GProp_GProps aCutProps, aResultProps;
+  BRepGProp::VolumeProperties(aCut.Shape(), aCutProps);
+  BRepGProp::VolumeProperties(aResult, aResultProps);
+  EXPECT_NEAR(aResultProps.Mass(), aCutProps.Mass(), 1.0e-6 * aCutProps.Mass());
+}
+
+// Test that joining the two arcs of a dimple's rim into one closed circle keeps its pcurves on the
+// circle. A sphere cut from another at its equator leaves the rim as two arcs, between the base
+// sphere and two faces of the tool's sphere, which UnifyFaces joins.
+TEST(ShapeUpgrade_UnifySameDomainTest, ClosedRimJoinedFromTwoArcsKeepsItsPCurves)
+{
+  gp_Trsf aMove;
+  aMove.SetTranslation(gp_Vec(-2.0, 0.0, 0.0));
+  const TopoDS_Shape aBall = BRepPrimAPI_MakeSphere(2.0).Shape();
+  const TopoDS_Shape aDimple =
+    BRepBuilderAPI_Transform(BRepPrimAPI_MakeSphere(0.5).Shape(), aMove, true).Shape();
+
+  BRepAlgoAPI_Cut aCut(aBall, aDimple);
+  ASSERT_TRUE(aCut.IsDone());
+  ASSERT_TRUE(BRepCheck_Analyzer(aCut.Shape()).IsValid());
+
+  ShapeUpgrade_UnifySameDomain aUnifier(aCut.Shape(), true, true, true);
+  aUnifier.Build();
+  const TopoDS_Shape& aResult = aUnifier.Shape();
+  ASSERT_FALSE(aResult.IsNull());
+  EXPECT_TRUE(BRepCheck_Analyzer(aResult).IsValid());
+  EXPECT_EQ(countFaces(aResult), 2);
+
+  // A pcurve that leaves its edge's 3d curve widens the edge's tolerance to cover the gap.
+  for (TopExp_Explorer anExp(aResult, TopAbs_EDGE); anExp.More(); anExp.Next())
+  {
+    EXPECT_LE(BRep_Tool::Tolerance(TopoDS::Edge(anExp.Current())), 1.0e-6);
+  }
 
   GProp_GProps aCutProps, aResultProps;
   BRepGProp::VolumeProperties(aCut.Shape(), aCutProps);
