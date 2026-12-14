@@ -1,0 +1,26 @@
+src/ModelingData/TKGeomBase/GTests/FILES.cmake
+  s_9eeca384283974::t_83ad12955ec1fc 44
+src/ModelingData/TKGeomBase/Geom2dConvert/Geom2dConvert.cxx
+  s_9eeca384283974::t_83ad12955ec1fc 1444-1445
+src/ModelingData/TKGeomBase/GTests/Geom2dConvert_Test.cxx
+  s_9eeca384283974::t_83ad12955ec1fc 1-67
+src/ModelingAlgorithms/TKShHealing/GTests/ShapeUpgrade_UnifySameDomain_Test.cxx
+  s_9eeca384283974::t_83ad12955ec1fc 23,29,40-41,651-678
+  s_9eeca384283974::t_782da3ad8ca761 679-684
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0b8b170e9a55cff0570097cb3fd72cabfda0b66d",
+  "prompts": {},
+  "sessions": {
+    "s_9eeca384283974": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f19c7beb-b9f8-4fac-8d4e-9cc8e3444b85",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Andy Aragon <hi@andymai.com>"
+    }
+  }
+}
