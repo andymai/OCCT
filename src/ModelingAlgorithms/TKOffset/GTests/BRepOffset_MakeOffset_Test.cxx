@@ -25,7 +25,20 @@
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakeSphere.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepAdaptor_Curve.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepFilletAPI_MakeFillet.hxx>
+#include <BRepGProp.hxx>
+#include <BRepOffsetAPI_MakeOffsetShape.hxx>
+#include <BRepPrimAPI_MakeCone.hxx>
+#include <BRepPrimAPI_MakeHalfSpace.hxx>
+#include <GProp_GProps.hxx>
+#include <gp_Pln.hxx>
+#include <gp_Vec.hxx>
+#include <TopExp.hxx>
+#include <TopoDS_Solid.hxx>
 #include <Geom_Circle.hxx>
 #include <Geom_Ellipse.hxx>
 #include <Geom_BSplineCurve.hxx>
@@ -1096,4 +1109,75 @@ TEST(BRepOffset_MakeOffsetTest, CollapsedCircularWireOffsetIsNotDone)
   bool isDone = true;
   ASSERT_NO_THROW(isDone = IsCircularWireOffsetDone(2.0, -1.0));
   EXPECT_FALSE(isDone);
+}
+
+//=================================================================================================
+// Test that an arc join offsets a filleted body whose fillet faces are B-splines. The offset of
+// such a face can have a degenerated edge of its own, which no edge of the body maps to. Once the
+// offset spreads that edge past the apex tolerance, CorrectConicalFaces took it for the offset of
+// a cone's apex and threw while it looked up the apex.
+//=================================================================================================
+
+TEST(BRepOffset_MakeOffsetTest, ArcJoinOnFilletedBSplineFaces)
+{
+  // A frustum cut by a plane steep enough that its section with the cone is a hyperbola.
+  const gp_Pnt       anOrigin(0.0, 0.0, 15.0);
+  const gp_Dir       aNormal(1.5, 0.0, 1.0);
+  const TopoDS_Face  aPlane = BRepBuilderAPI_MakeFace(gp_Pln(anOrigin, aNormal)).Face();
+  const TopoDS_Shape aHalfSpace =
+    BRepPrimAPI_MakeHalfSpace(aPlane, anOrigin.Translated(gp_Vec(aNormal))).Solid();
+  BRepAlgoAPI_Cut aCut(BRepPrimAPI_MakeCone(20.0, 6.0, 20.0).Shape(), aHalfSpace);
+  ASSERT_TRUE(aCut.IsDone());
+  TopExp_Explorer aSolidExp(aCut.Shape(), TopAbs_SOLID);
+  ASSERT_TRUE(aSolidExp.More());
+
+  // Fillet the curved edges, which gives B-spline faces along the hyperbola.
+  BRepFilletAPI_MakeFillet                                      aFillet(aSolidExp.Current());
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> anEdges;
+  TopExp::MapShapes(aSolidExp.Current(), TopAbs_EDGE, anEdges);
+  for (int anIndex = 1; anIndex <= anEdges.Extent(); ++anIndex)
+  {
+    const TopoDS_Edge& anEdge = TopoDS::Edge(anEdges(anIndex));
+    if (BRepAdaptor_Curve(anEdge).GetType() != GeomAbs_Line)
+    {
+      aFillet.Add(1.0, anEdge);
+    }
+  }
+  aFillet.Build();
+  ASSERT_TRUE(aFillet.IsDone());
+  const TopoDS_Shape aBody = aFillet.Shape();
+
+  const auto anOffsetVolume = [&aBody](const double theDistance) {
+    BRepOffsetAPI_MakeOffsetShape anOffset;
+    EXPECT_NO_THROW(anOffset.PerformByJoin(aBody, theDistance, 1.0e-3));
+    EXPECT_TRUE(anOffset.IsDone());
+    if (!anOffset.IsDone())
+    {
+      return 0.0;
+    }
+    EXPECT_TRUE(BRepCheck_Analyzer(anOffset.Shape()).IsValid());
+    GProp_GProps aProps;
+    BRepGProp::VolumeProperties(anOffset.Shape(), aProps);
+    return aProps.Mass();
+  };
+
+  // The body is convex, so the offset at distance d has the volume of the Steiner formula,
+  // V + S * d + M * d^2 + 4/3 * PI * d^3. M comes from the offset at 0.5.
+  GProp_GProps aVolumeProps, anAreaProps;
+  BRepGProp::VolumeProperties(aBody, aVolumeProps);
+  BRepGProp::SurfaceProperties(aBody, anAreaProps);
+  const double aVolume = aVolumeProps.Mass();
+  const double anArea  = anAreaProps.Mass();
+  const auto   aCubic  = [](const double theDistance) {
+    return 4.0 / 3.0 * M_PI * theDistance * theDistance * theDistance;
+  };
+  const double aHalf = 0.5;
+  const double aMeanTerm =
+    (anOffsetVolume(aHalf) - aVolume - anArea * aHalf - aCubic(aHalf)) / (aHalf * aHalf);
+  for (const double aDistance : {0.6, 1.0, 1.8})
+  {
+    const double anExpected =
+      aVolume + anArea * aDistance + aMeanTerm * aDistance * aDistance + aCubic(aDistance);
+    EXPECT_NEAR(anOffsetVolume(aDistance), anExpected, 1.0e-4 * anExpected) << aDistance;
+  }
 }

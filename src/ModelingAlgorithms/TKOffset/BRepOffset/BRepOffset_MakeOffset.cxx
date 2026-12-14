@@ -2440,6 +2440,12 @@ void BRepOffset_MakeOffset::CorrectConicalFaces()
           {
             continue;
           }
+          // Only the offset of an edge of the shape has an apex to correct. An offset face can
+          // have a degenerated edge of its own, which no edge of the shape maps to.
+          if (!myInitOffsetEdge.IsImage(anEdge))
+          {
+            continue;
+          }
           // Cones.Append( aFace );
           // Circs.Append( anEdge );
           // TopoDS_Vertex Vdeg = TopExp::FirstVertex( anEdge );
@@ -2489,7 +2495,7 @@ void BRepOffset_MakeOffset::CorrectConicalFaces()
       for (Explo.Init(aFace, TopAbs_EDGE); Explo.More(); Explo.Next())
       {
         DegEdge = TopoDS::Edge(Explo.Current());
-        if (BRep_Tool::Degenerated(DegEdge))
+        if (BRep_Tool::Degenerated(DegEdge) && myInitOffsetEdge.IsImage(DegEdge))
         {
           TopoDS_Edge   OrEdge = TopoDS::Edge(myInitOffsetEdge.Root(DegEdge));
           TopoDS_Vertex VF     = TopExp::FirstVertex(OrEdge);
